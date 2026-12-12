@@ -79,6 +79,8 @@ POST /api/campaign-data    Save campaigns
 
 The Campaigns page loads the JSON file when the backend starts and saves changes back to it as you edit. New campaigns, renamed campaigns, chapter edits, deleted chapters, notes, session dates, and party size are all stored in this file.
 
+Chapter notes support lightweight Markdown formatting. Use the notes toolbar for level-one and level-two headings, bold text, and starter tables. The `Write` and `Preview` controls let you switch between editing the Markdown text and viewing the formatted result. Notes remain stored as plain text in `campaigns.json`.
+
 `frontend/src/data/campaignData.ts` contains only the TypeScript types and safe starter data used when no local campaign file exists. It should not contain real campaign notes or other private content.
 
 If `backend/data/campaigns.json` is deleted, the application starts with the safe starter campaign. The next save creates the local campaign file again.

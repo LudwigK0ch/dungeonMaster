@@ -1,19 +1,66 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./Campaigns.css";
 import { campaignData, type Campaign, type Chapter } from "../../data/campaignData";
 
 const campaignApiUrl = import.meta.env.VITE_CAMPAIGN_API_URL;
+
+const renderInlineMarkdown = (text: string) => text.split(/(\*\*[^*]+\*\*)/g).map((part, index) => part.startsWith("**") && part.endsWith("**") ? <strong key={index}>{part.slice(2, -2)}</strong> : part);
+
+const renderNotesPreview = (notes: string) => {
+  const lines = notes.split("\n");
+  const content = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line.trim()) {
+      index += 1;
+      continue;
+    }
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) {
+      const Heading = `h${heading[1].length}` as "h1" | "h2" | "h3";
+      content.push(<Heading key={index}>{renderInlineMarkdown(heading[2])}</Heading>);
+      index += 1;
+      continue;
+    }
+    if (line.trim().startsWith("|") && lines[index + 1]?.match(/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/)) {
+      const rows = [];
+      index += 2;
+      while (index < lines.length && lines[index].trim().startsWith("|")) {
+        rows.push(lines[index].split("|").slice(1, -1).map((cell) => cell.trim()));
+        index += 1;
+      }
+      const headers = line.split("|").slice(1, -1).map((cell) => cell.trim());
+      content.push(<table key={`table-${index}`}><thead><tr>{headers.map((header, cellIndex) => <th key={cellIndex}>{renderInlineMarkdown(header)}</th>)}</tr></thead><tbody>{rows.map((row, rowIndex) => <tr key={rowIndex}>{headers.map((_, cellIndex) => <td key={cellIndex}>{renderInlineMarkdown(row[cellIndex] ?? "")}</td>)}</tr>)}</tbody></table>);
+      continue;
+    }
+    if (/^\s*[-*]\s+/.test(line)) {
+      const items = [];
+      while (index < lines.length && /^\s*[-*]\s+/.test(lines[index])) {
+        items.push(<li key={index}>{renderInlineMarkdown(lines[index].replace(/^\s*[-*]\s+/, ""))}</li>);
+        index += 1;
+      }
+      content.push(<ul key={`list-${index}`}>{items}</ul>);
+      continue;
+    }
+    content.push(<p key={index}>{renderInlineMarkdown(line)}</p>);
+    index += 1;
+  }
+  return content;
+};
 
 const Campaigns = () => {
   const [campaigns, setCampaigns] = useState<Campaign[]>(campaignData);
   const [campaignsLoaded, setCampaignsLoaded] = useState(false);
   const [activeCampaignId, setActiveCampaignId] = useState(campaigns[0]?.id ?? 1);
   const [isEditingName, setIsEditingName] = useState(false);
+  const [notesView, setNotesView] = useState<"write" | "preview">("write");
   const activeCampaign = campaigns.find((campaign) => campaign.id === activeCampaignId) ?? campaigns[0];
   const chapters = activeCampaign?.chapters ?? [];
   const campaignName = activeCampaign?.name ?? "No campaign selected";
   const [activeChapterId, setActiveChapterId] = useState(chapters[0]?.id ?? 0);
   const activeChapter = chapters.find((chapter) => chapter.id === activeChapterId) ?? chapters[0];
+  const notesEditorRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     void fetch(campaignApiUrl)
@@ -48,6 +95,27 @@ const Campaigns = () => {
 
   const updateActiveCampaign = (changes: Partial<Campaign>) => setCampaigns((current) => current.map((campaign) => campaign.id === activeCampaign?.id ? { ...campaign, ...changes } : campaign));
   const updateActiveChapter = (changes: Partial<Chapter>) => updateActiveCampaign({ chapters: chapters.map((chapter) => chapter.id === activeChapterId ? { ...chapter, ...changes } : chapter) });
+  const insertNotesMarkdown = (prefix: string, suffix = "") => {
+    const editor = notesEditorRef.current;
+    if (!editor || !activeChapter) return;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    const selected = activeChapter.notes.slice(start, end) || "text";
+    const replacement = `${prefix}${selected}${suffix}`;
+    updateActiveChapter({ notes: `${activeChapter.notes.slice(0, start)}${replacement}${activeChapter.notes.slice(end)}` });
+    requestAnimationFrame(() => {
+      editor.focus();
+      editor.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
+    });
+  };
+
+  const insertNotesTable = () => {
+    const editor = notesEditorRef.current;
+    if (!editor || !activeChapter) return;
+    const insertion = "| Item | Details |\n| --- | --- |\n| Example | Add notes here |";
+    const start = editor.selectionStart;
+    updateActiveChapter({ notes: `${activeChapter.notes.slice(0, start)}${activeChapter.notes ? "\n" : ""}${insertion}${activeChapter.notes.slice(start)}` });
+  };
   const addChapter = () => {
     const nextChapter = { id: Date.now(), title: `Chapter ${chapters.length + 1}`, description: "Add a short description for this part of your campaign.", status: "Planned" as const, notes: "" };
     updateActiveCampaign({ chapters: [...chapters, nextChapter] });
@@ -117,10 +185,11 @@ const Campaigns = () => {
 
         <section className="chapter-editor">
           <div className="editor-header"><div><span className="chapter-kicker">Chapter {String(chapters.findIndex((chapter) => chapter.id === activeChapterId) + 1).padStart(2, "0")}</span><input className="chapter-title-input" value={activeChapter.title} onChange={(event) => updateActiveChapter({ title: event.target.value })} /></div><div className="editor-tools"><select value={activeChapter.status} onChange={(event) => updateActiveChapter({ status: event.target.value as Chapter["status"] })}><option>In progress</option><option>Planned</option><option>Complete</option></select><button className="icon-button" onClick={deleteActiveChapter} aria-label="Delete chapter" title="Delete chapter">⌫</button></div></div>
-          <input className="chapter-description" value={activeChapter.description} onChange={(event) => updateActiveChapter({ description: event.target.value })} />
+          <textarea className="chapter-description" rows={1} value={activeChapter.description} onChange={(event) => updateActiveChapter({ description: event.target.value })} />
           <div className="editor-divider" />
           <div className="notes-heading"><div><span className="eyebrow">Session prep</span><h2>Notes &amp; text</h2></div><span className="word-count">{activeChapter.notes.trim() ? `${activeChapter.notes.trim().split(/\s+/).length} words` : "Empty notes"}</span></div>
-          <textarea className="notes-editor" value={activeChapter.notes} onChange={(event) => updateActiveChapter({ notes: event.target.value })} placeholder="Write everything you need for this session..." />
+          <div className="notes-toolbar" aria-label="Notes formatting tools"><button type="button" onClick={() => insertNotesMarkdown("# ")} title="Heading 1">H1</button><button type="button" onClick={() => insertNotesMarkdown("## ")} title="Heading 2">H2</button><button type="button" onClick={() => insertNotesMarkdown("**", "**")} title="Bold">B</button><button type="button" onClick={insertNotesTable} title="Insert table">Table</button><span className="toolbar-spacer" /><button type="button" className={notesView === "write" ? "selected" : ""} onClick={() => setNotesView("write")}>Write</button><button type="button" className={notesView === "preview" ? "selected" : ""} onClick={() => setNotesView("preview")}>Preview</button></div>
+          {notesView === "write" ? <textarea ref={notesEditorRef} className="notes-editor" value={activeChapter.notes} onChange={(event) => updateActiveChapter({ notes: event.target.value })} placeholder="Write everything you need for this session... Use the toolbar for headings, bold text, or tables." /> : <div className="notes-preview">{activeChapter.notes.trim() ? renderNotesPreview(activeChapter.notes) : <p className="notes-preview-empty">Nothing written yet.</p>}</div>}
           <div className="editor-footer"><span>Plain text is perfect here. Use bullets, scene cues, NPC voices, or reminders.</span><button className="subtle-button" onClick={() => updateActiveChapter({ notes: "" })}>Clear notes</button></div>
         </section>
       </div>
