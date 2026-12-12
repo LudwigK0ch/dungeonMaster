@@ -12,7 +12,9 @@ export class Combatant {
 	encounter_initiative: number = 0;
 	encounter_name: string = "";
 	encounter_hit_points: number = 0;
+	encounter_max_hit_points: number = 0;
 	encounter_armor_class: number = 0;
+	position: { x: number; y: number } = { x: 0, y: 0 };
 	index: string = "";
 	name: string = "";
 	size: string = "";
@@ -95,7 +97,7 @@ export class Combatant {
 		}
 	}
 
-	private getImageUrl() {
+	getImageUrl() {
 		const image = this.image.trim();
 
 		if (!image) {
@@ -125,7 +127,7 @@ export class Combatant {
 								</h2>
 							</div>
 							{imageUrl ? (
-								<img className="creature-image" src={imageUrl} alt={`${this.encounter_name} image`} />
+								<img className={`creature-image ${this.encounter_hit_points <= 0 ? "defeated-image" : ""}`} src={imageUrl} alt={`${this.encounter_name} image`} />
 							) : (
 								<div className="creature-image creature-image-placeholder" aria-label="No creature image">
 									✦

@@ -89,7 +89,16 @@ The Encounter page is used to prepare and run the current fight. Search for a cr
 
 The current fight is automatically kept in the browser's session storage while the tab/session is open. This preserves the combatants, hit points, turn, round, and encounter status when navigating to another part of the application. It is not stored in `localStorage`, `campaigns.json`, or the backend. Closing the browser session removes this temporary progress.
 
-Use `Save` to download the encounter as `combatants.json`, and `Load` to restore it later. Loaded encounters retain their current combat values. Older encounter files without image data are matched to the D&D 5e API by monster index or name so their images can be restored when possible.
+The tactical battle map supports both movement modes:
+
+- `Snap to grid` displays the map grid and moves tokens from square to square. Columns and rows can be configured for the current map.
+- `Free placement` hides the grid and lets tokens move freely across the map. Token size can be adjusted in this mode.
+
+Use `Add map image` to place a local battle-map image behind the tokens. Horizontal, vertical, and square images are supported; the map keeps the image's aspect ratio. Token positions, grid settings, token size, and the map image are retained in the current session.
+
+Hovering over a token shows its name, AC, and HP, with a quick HP editor and a link to the full details popup. Tokens use the creature image when one is available and otherwise show a name abbreviation. Combatants at 0 HP are greyed out, and dead combatants are skipped during turn navigation.
+
+Use `Save` to download the encounter as `combatants.json`, and `Load` to restore it later. Loaded encounters retain their combat values, map configuration, image, and token positions. Older encounter files without image data are matched to the D&D 5e API by monster index or name so their images can be restored when possible.
 
 ## Using the application
 
