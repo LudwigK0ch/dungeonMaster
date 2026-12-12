@@ -1,5 +1,12 @@
 import { getMonster } from "../../dnd5eAPI";
 
+type CombatantDetail = {
+	name?: string;
+	desc?: string;
+	value?: number;
+	type?: string;
+};
+
 export class Combatant {
 	encounter_id = crypto.randomUUID();
 	encounter_initiative: number = 0;
@@ -11,7 +18,7 @@ export class Combatant {
 	size: string = "";
 	type: string = "";
 	alignment: string = "";
-	armor_class: Array<any> = [];
+	armor_class: CombatantDetail[] = [];
 	hit_points: number = 0;
 	hit_points_roll: string = "";
 	hit_dice: string = "";
@@ -26,21 +33,21 @@ export class Combatant {
 	intelligence: number = 0;
 	wisdom: number = 0;
 	charisma: number = 0;
-	proficiencies: Array<any> = [];
+	proficiencies: CombatantDetail[] = [];
 	damage_vulnerabilities: Array<string> = [];
 	damage_resistances: Array<string> = [];
 	damage_immunities: Array<string> = [];
-	condition_immunities: Array<any> = [];
+	condition_immunities: CombatantDetail[] = [];
 	senses: { [key: string]: string } = {};
 	languages: string = "";
 	challenge_rating: number = 0;
 	proficiency_bonus: number = 0;
 	xp: number = 0;
-	special_abilities: Array<any> = [];
-	actions: Array<any> = [];
-	legendary_actions: Array<any> = [];
+	special_abilities: CombatantDetail[] = [];
+	actions: CombatantDetail[] = [];
+	legendary_actions: CombatantDetail[] = [];
 	image: string = "";
-	reactions: Array<any> = [];
+	reactions: CombatantDetail[] = [];
 
 	constructor() {}
 
@@ -53,6 +60,7 @@ export class Combatant {
 	private async initStats(index: string) {
 		try {
 			const combatant = await getMonster(index);
+			this.index = index;
 			this.name = combatant.name;
 			this.type = combatant.type;
 			this.alignment = combatant.alignment;
@@ -87,7 +95,23 @@ export class Combatant {
 		}
 	}
 
-	private getCombatantCard() {
+	private getImageUrl() {
+		const image = this.image.trim();
+
+		if (!image) {
+			return "";
+		}
+
+		if (/^https?:\/\//i.test(image)) {
+			return image;
+		}
+
+		return `https://www.dnd5eapi.co${image.startsWith("/") ? "" : "/"}${image}`;
+	}
+
+	getCombatantCard() {
+		const imageUrl = this.getImageUrl();
+
 		return (
 			<>
 				<div className="stat-block wide">
@@ -100,7 +124,13 @@ export class Combatant {
 									{this.type}, {this.alignment}
 								</h2>
 							</div>
-							<img className="creature-image" src={"https://www.dnd5eapi.co" + this.image} alt={`${this.encounter_name} image`} />
+							{imageUrl ? (
+								<img className="creature-image" src={imageUrl} alt={`${this.encounter_name} image`} />
+							) : (
+								<div className="creature-image creature-image-placeholder" aria-label="No creature image">
+									✦
+								</div>
+							)}
 						</div>
 						<svg height="5" width="100%" className="tapered-rule">
 							<polyline points="0,0 400,2.5 0,5"></polyline>
@@ -181,7 +211,7 @@ export class Combatant {
 								<p>
 									{this.condition_immunities
 										.filter((immunity) => immunity && immunity.name)
-										.map((immunity, index) => immunity.name)
+										.map((immunity) => immunity.name)
 										.join(", ")}
 								</p>
 							</div>

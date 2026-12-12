@@ -1,310 +1,238 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { rollD20, rollDice } from "../../rollDice";
-import { Combatant } from "../encounterTable/Combatant";
+import { Combatant } from "./Combatant";
 import "./CombatantPopup.css";
 
+const ENCOUNTER_SESSION_KEY = "dungeon-master-current-encounter";
+
+const readEncounterSession = () => {
+  try {
+    const savedEncounter = sessionStorage.getItem(ENCOUNTER_SESSION_KEY);
+    if (!savedEncounter) return null;
+
+    const parsedEncounter = JSON.parse(savedEncounter);
+    if (!Array.isArray(parsedEncounter.combatants)) return null;
+
+    return {
+      combatants: parsedEncounter.combatants.map((combatant) => Object.assign(new Combatant(), combatant)),
+      currentCombatantIndex: Number.isInteger(parsedEncounter.currentCombatantIndex) ? parsedEncounter.currentCombatantIndex : -1,
+      round: Number.isInteger(parsedEncounter.round) ? parsedEncounter.round : 0,
+      encounterStarted: parsedEncounter.encounterStarted === true
+    };
+  } catch {
+    sessionStorage.removeItem(ENCOUNTER_SESSION_KEY);
+    return null;
+  }
+};
+
 const EncounterTable = () => {
-	const [combatants, setCombatants] = useState([]);
-	const [userInput, setUserInput] = useState("");
-	const [allMonsters, setAllMonsters] = useState([]);
-	const [filteredMonsters, setFilteredMonsters] = useState([]);
-	const [currentCombatantIndex, setCurrentCombatantIndex] = useState(-1);
-	const [selectedCombatant, setSelectedCombatant] = useState(null);
-	const [showPopup, setShowPopup] = useState(false);
+  const [initialEncounter] = useState(readEncounterSession);
+  const [combatants, setCombatants] = useState(() => initialEncounter?.combatants ?? []);
+  const [userInput, setUserInput] = useState("");
+  const [allMonsters, setAllMonsters] = useState([]);
+  const [currentCombatantIndex, setCurrentCombatantIndex] = useState(() => initialEncounter?.currentCombatantIndex ?? -1);
+  const [round, setRound] = useState(() => initialEncounter?.round ?? 0);
+  const [encounterStarted, setEncounterStarted] = useState(() => initialEncounter?.encounterStarted ?? false);
+  const [selectedCombatant, setSelectedCombatant] = useState(null);
+  const [showPopup, setShowPopup] = useState(false);
+  const [isLoadingMonsters, setIsLoadingMonsters] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
+  const fileInputRef = useRef(null);
 
-	// Fetch all monsters when the component mounts
-	useEffect(() => {
-		const fetchMonsters = async () => {
-			try {
-				const response = await fetch("https://www.dnd5eapi.co/api/monsters");
-				const data = await response.json();
-				setAllMonsters(
-					data.results.map(function (monster) {
-						return {
-							name: monster.name,
-							index: monster.index
-						};
-					})
-				); // Store monster names and indexes
-			} catch (error) {
-				console.error("Error fetching monsters:", error);
-			}
-		};
-		fetchMonsters();
-	}, []);
+  useEffect(() => {
+    sessionStorage.setItem(ENCOUNTER_SESSION_KEY, JSON.stringify({
+      combatants,
+      currentCombatantIndex,
+      round,
+      encounterStarted
+    }));
+  }, [combatants, currentCombatantIndex, round, encounterStarted]);
 
-	// Filter monsters dynamically based on user input
-	useEffect(() => {
-		if (userInput.length > 0) {
-			setFilteredMonsters(allMonsters.filter((monster) => monster.name.toLowerCase().startsWith(userInput.toLowerCase())));
-		} else {
-			setFilteredMonsters([]);
-		}
-	}, [userInput, allMonsters]);
+  useEffect(() => {
+    const fetchMonsters = async () => {
+      try {
+        const response = await fetch("https://www.dnd5eapi.co/api/2014/monsters");
+        if (!response.ok) throw new Error("Monster library unavailable");
+        const data = await response.json();
+        setAllMonsters(data.results.map((monster) => ({ name: monster.name, index: monster.index })));
+      } catch {
+        setErrorMessage("Could not load the monster library. Check your internet connection.");
+      } finally {
+        setIsLoadingMonsters(false);
+      }
+    };
+    fetchMonsters();
+  }, []);
 
-	/**
-	 * Addition/removal/update of new combatants
-	 */
+  const filteredMonsters = useMemo(() => {
+    if (!userInput.trim()) return [];
+    return allMonsters.filter((monster) => monster.name.toLowerCase().includes(userInput.toLowerCase())).slice(0, 8);
+  }, [userInput, allMonsters]);
 
-	async function addCombatant(combatantName) {
-		const requestedCombatant = allMonsters.find((monster) => monster.name == combatantName);
-		let index;
-		if (requestedCombatant) {
-			index = requestedCombatant.index;
-		} else {
-			console.log(`Monster with name ${combatantName} can not be found. Adding default combatant.`);
-		}
+  const addCombatant = async (combatantName = userInput) => {
+    const requestedCombatant = allMonsters.find((monster) => monster.name.toLowerCase() === combatantName.trim().toLowerCase());
+    if (!requestedCombatant) {
+      setErrorMessage("Choose a monster from the suggestions before adding it.");
+      return;
+    }
 
-		const combatant = await Combatant.create(index);
+    setErrorMessage("");
+    const combatant = await Combatant.create(requestedCombatant.index);
+    combatant.encounter_initiative = rollD20();
+    combatant.encounter_name = combatant.name || requestedCombatant.name;
+    combatant.encounter_hit_points = combatant.hit_points_roll ? rollDice(combatant.hit_points_roll) : combatant.hit_points;
+    combatant.encounter_armor_class = combatant.armor_class.length > 0 ? combatant.armor_class[0].value : 0;
+    setCombatants((current) => [...current, combatant]);
+    setUserInput("");
+  };
 
-		combatant.encounter_initiative = rollD20();
-		combatant.encounter_name = combatant.name ? combatant.name : combatantName;
-		combatant.encounter_hit_points = combatant.hit_points_roll ? rollDice(combatant.hit_points_roll) : 0;
-		combatant.encounter_armor_class = combatant.armor_class.length > 0 ? combatant.armor_class[0].value : 0;
+  const updateCombatantValue = (encounterId, field, newValue) => {
+    if (["encounter_initiative", "encounter_hit_points", "encounter_armor_class"].includes(field) && newValue !== "" && Number.isNaN(Number(newValue))) return;
+    setCombatants((current) => current.map((combatant) => {
+      if (combatant.encounter_id !== encounterId) return combatant;
+      const updated = Object.assign(new Combatant(), combatant);
+      updated[field] = field === "encounter_name" ? newValue : Number(newValue);
+      return updated;
+    }));
+  };
 
-		setCombatants([...combatants, combatant]);
-	}
+  const removeCombatant = (id) => {
+    setCombatants((current) => current.filter((combatant) => combatant.encounter_id !== id));
+    setCurrentCombatantIndex((currentIndex) => currentIndex > combatants.findIndex((combatant) => combatant.encounter_id === id) ? currentIndex - 1 : currentIndex);
+  };
 
-	const removeCombatant = (id) => {
-		setCombatants((prevCombatants) => {
-			const index = prevCombatants.findIndex((c) => c.encounter_id === id);
-			const newCombatants = prevCombatants.filter((c) => c.encounter_id !== id);
+  const startEncounter = () => {
+    setCombatants((current) => [...current].sort((a, b) => Number(b.encounter_initiative) - Number(a.encounter_initiative)));
+    setCurrentCombatantIndex(0);
+    setRound(1);
+    setEncounterStarted(true);
+  };
 
-			// If the list is empty after removal, reset index
-			if (newCombatants.length === 0) {
-				setCurrentCombatantIndex(0);
-				return newCombatants;
-			}
+  const nextCombatant = () => {
+    if (!combatants.length) return;
+    const nextIndex = (currentCombatantIndex + 1) % combatants.length;
+    if (nextIndex === 0) setRound((currentRound) => currentRound + 1);
+    setCurrentCombatantIndex(nextIndex);
+  };
 
-			// Adjust currentIndex if the removed combatant was before or at the currentIndex
-			setCurrentCombatantIndex((prevIndex) => {
-				if (index < prevIndex) return prevIndex - 1; // Shift index back
-				if (index === prevIndex) return prevIndex % newCombatants.length; // Stay in bounds
-				return prevIndex; // No need to change
-			});
+  const previousCombatant = () => {
+    if (!combatants.length) return;
+    setCurrentCombatantIndex((currentIndex) => currentIndex <= 0 ? combatants.length - 1 : currentIndex - 1);
+  };
 
-			return newCombatants;
-		});
-	};
+  const clearEncounter = () => {
+    setCombatants([]);
+    setCurrentCombatantIndex(-1);
+    setRound(0);
+    setEncounterStarted(false);
+  };
 
-	const updateCombatantValue = (encounter_id, field, newValue) => {
-		// Do field validations
-		switch (field) {
-			case "encounter_initiative":
-			case "encounter_hit_points":
-			case "encounter_armor_class": {
-				if (newValue !== "" && isNaN(newValue)) {
-					return;
-				}
-			}
+  const saveEncounter = () => {
+    const blob = new Blob([JSON.stringify(combatants, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "combatants.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
-			default:
-				break;
-		}
-		setCombatants((combatants) =>
-			combatants.map((c) => {
-				if (c.encounter_id === encounter_id) {
-					const updated = Object.assign(new Combatant(), c);
-					updated[field] = newValue;
-					return updated;
-				}
-				return c;
-			})
-		);
-	};
+  const loadEncounter = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (loadEvent) => {
+      try {
+        const loadedCombatants = JSON.parse(loadEvent.target.result);
+        if (!Array.isArray(loadedCombatants)) throw new Error("The file must contain a combatant array.");
+        const restoredCombatants = await Promise.all(loadedCombatants.map(async (combatantData) => {
+          const combatant = Object.assign(new Combatant(), combatantData);
+          const monsterName = combatant.name || combatant.encounter_name;
+          const monsterIndex = combatant.index || allMonsters.find((monster) => monster.name.toLowerCase() === monsterName?.toLowerCase())?.index;
 
-	const showCombatantDetails = (encounterId) => {
-		const combatant = combatants.find((c) => c.encounter_id === encounterId);
-		if (combatant) {
-			setSelectedCombatant(combatant);
-			setShowPopup(true);
-		}
-	};
+          if (!combatant.image && monsterIndex) {
+            const fetchedCombatant = await Combatant.create(monsterIndex);
+            combatant.image = fetchedCombatant.image;
+            combatant.index = monsterIndex;
+          }
 
-	const closePopup = () => {
-		setShowPopup(false);
-		setSelectedCombatant(null);
-	};
+          return combatant;
+        }));
+        setCombatants(restoredCombatants);
+        setCurrentCombatantIndex(-1);
+        setEncounterStarted(false);
+        setRound(0);
+        setErrorMessage("");
+      } catch (error) {
+        setErrorMessage(`Could not load encounter: ${error.message}`);
+      }
+    };
+    reader.readAsText(file);
+    event.target.value = "";
+  };
 
-	/**
-	 * Encounter buttons
-	 */
-	const startEncounter = () => {
-		setCombatants((prevCombatants) => [...prevCombatants].sort((a, b) => b.encounter_initiative - a.encounter_initiative));
-		setCurrentCombatantIndex(0);
-	};
+  const showCombatantDetails = (combatant) => {
+    setSelectedCombatant(combatant);
+    setShowPopup(true);
+  };
 
-	const nextCombatant = () => {
-		setCurrentCombatantIndex((prevIndex) => (prevIndex + 1) % combatants.length);
-	};
+  const currentCombatant = combatants[currentCombatantIndex];
 
-	const saveEncounter = () => {
-		const jsonString = JSON.stringify(combatants, null, 2); // Pretty-print JSON
-		const blob = new Blob([jsonString], { type: "application/json" });
-		const url = URL.createObjectURL(blob);
+  return (
+    <main className="encounter-page">
+      <section className="encounter-hero">
+        <div>
+          <div className="eyebrow">Encounter workspace</div>
+          <h1>Initiative tracker</h1>
+          <p>Build the turn order, keep hit points visible, and run combat without losing the story flow.</p>
+        </div>
+        <div className="encounter-hero-actions">
+          <button className="secondary-action" onClick={saveEncounter} disabled={!combatants.length}>↓ Save</button>
+          <button className="secondary-action" onClick={() => fileInputRef.current?.click()}>↑ Load</button>
+          <input ref={fileInputRef} className="hidden-file-input" type="file" accept="application/json" onChange={loadEncounter} />
+        </div>
+      </section>
 
-		const a = document.createElement("a");
-		a.href = url;
-		a.download = "combatants.json";
-		a.click();
+      <section className="encounter-summary">
+        <div><span className="stat-label">Combatants</span><strong>{combatants.length}</strong></div>
+        <div><span className="stat-label">Round</span><strong>{round || "—"}</strong></div>
+        <div><span className="stat-label">Current turn</span><strong className="current-turn">{currentCombatant?.encounter_name || "Not started"}</strong></div>
+        <div><span className="stat-label">Status</span><strong className={encounterStarted ? "live-status" : "ready-status"}>{encounterStarted ? "In progress" : "Ready"}</strong></div>
+      </section>
 
-		URL.revokeObjectURL(url); // Cleanup
-	};
+      <section className="add-combatant-card">
+        <div><span className="eyebrow">Add to initiative</span><h2>Bring a creature into the fight</h2></div>
+        <div className="monster-search">
+          <div className="search-input-wrap"><input value={userInput} onChange={(event) => setUserInput(event.target.value)} onKeyDown={(event) => event.key === "Enter" && addCombatant()} placeholder={isLoadingMonsters ? "Loading monster library..." : "Search monsters"} disabled={isLoadingMonsters} /><span>⌕</span></div>
+          <button className="primary-action" onClick={() => addCombatant()} disabled={isLoadingMonsters || !userInput.trim()}>Add creature</button>
+          {filteredMonsters.length > 0 && <div className="monster-suggestions">{filteredMonsters.map((monster) => <button key={monster.index} onClick={() => { setUserInput(monster.name); addCombatant(monster.name); }}>{monster.name}</button>)}</div>}
+        </div>
+      </section>
 
-	const loadEncounter = (event) => {
-		const file = event.target.files[0]; // Get the selected file
-		if (!file) return;
+      {errorMessage && <div className="encounter-alert">{errorMessage}</div>}
 
-		const reader = new FileReader();
-		reader.onload = (e) => {
-			try {
-				const loadedCombatants = JSON.parse(e.target.result);
-				if (Array.isArray(loadedCombatants)) {
-					const hydrated = loadedCombatants.map((c) => Object.assign(new Combatant(), c));
-					setCombatants(hydrated); // <- Now with class methods restored
-				} else {
-					alert("Invalid JSON format!");
-				}
-			} catch (error) {
-				alert("Error loading JSON: " + error.message);
-			}
-		};
-		reader.readAsText(file);
-	};
+      <section className="initiative-panel">
+        <div className="panel-heading"><div><span className="eyebrow">Turn order</span><h2>{combatants.length ? "Combatants" : "No combatants yet"}</h2></div><div className="panel-actions"><button className="text-action" onClick={startEncounter} disabled={!combatants.length}>↻ Roll &amp; start</button><button className="text-action danger-action" onClick={clearEncounter} disabled={!combatants.length}>Clear all</button></div></div>
+        {combatants.length > 0 ? <div className="combatant-list">{combatants.map((combatant, index) => {
+          const hitPoints = Number(combatant.encounter_hit_points) || 0;
+          const maxHitPoints = Number(combatant.hit_points) || hitPoints || 1;
+          const healthPercent = Math.max(0, Math.min(100, (hitPoints / maxHitPoints) * 100));
+          return <article className={`combatant-row ${index === currentCombatantIndex ? "active-turn" : ""}`} key={combatant.encounter_id}>
+            <div className="turn-marker">{index === currentCombatantIndex ? "▶" : String(index + 1).padStart(2, "0")}</div>
+            <div className="combatant-identity"><strong>{combatant.encounter_name}</strong><small>{combatant.type || "Creature"} · {combatant.challenge_rating ? `CR ${combatant.challenge_rating}` : "Custom"}</small></div>
+            <label className="combatant-field"><span>Init</span><input type="number" value={combatant.encounter_initiative} onChange={(event) => updateCombatantValue(combatant.encounter_id, "encounter_initiative", event.target.value)} /></label>
+            <label className="combatant-field health-field"><span>HP</span><input type="number" value={combatant.encounter_hit_points} onChange={(event) => updateCombatantValue(combatant.encounter_id, "encounter_hit_points", event.target.value)} /><i style={{ width: `${healthPercent}%` }} /></label>
+            <label className="combatant-field"><span>AC</span><input type="number" value={combatant.encounter_armor_class} onChange={(event) => updateCombatantValue(combatant.encounter_id, "encounter_armor_class", event.target.value)} /></label>
+            <div className="row-actions"><button onClick={() => showCombatantDetails(combatant)}>Details</button><button className="remove-action" onClick={() => removeCombatant(combatant.encounter_id)} aria-label={`Remove ${combatant.encounter_name}`}>×</button></div>
+          </article>;
+        })}</div> : <div className="empty-encounter"><span>✦</span><p>Add a monster above to start building your initiative order.</p></div>}
+      </section>
 
-	return (
-		<div className="container py-3">
-			{/* Controls Section */}
-			<div className="row mb-3">
-				<div className="col-md-6">
-					<div className="input-group input-group-sm">
-						<input
-							type="text"
-							className="form-control"
-							placeholder="Add combatant"
-							list="monster-suggestions"
-							value={userInput}
-							onChange={(e) => setUserInput(e.target.value)}
-						/>
-						<datalist id="monster-suggestions">
-							{filteredMonsters.map((monster, index) => (
-								<option key={monster.index} value={monster.name} />
-							))}
-						</datalist>
-						<button className="btn btn-outline-secondary" onClick={() => addCombatant(userInput)}>
-							Add
-						</button>
-					</div>
-				</div>
+      <section className="encounter-controls"><button className="secondary-action" onClick={previousCombatant} disabled={!encounterStarted}>← Previous</button><button className="primary-action" onClick={encounterStarted ? nextCombatant : startEncounter} disabled={!combatants.length}>{encounterStarted ? "Next turn →" : "Start encounter"}</button><button className="secondary-action" onClick={nextCombatant} disabled={!encounterStarted}>Skip →</button></section>
 
-				<div className="col-md-6 d-flex justify-content-end gap-2">
-					<button className="btn btn-outline-secondary" onClick={saveEncounter}>
-						Save encounter
-					</button>
-					<label htmlFor="formFile" className="btn btn-outline-secondary">
-						Load encounter
-					</label>
-					<input className="d-none" type="file" id="formFile" onChange={loadEncounter} />
-				</div>
-			</div>
-
-			{showPopup && selectedCombatant && (
-				<div className="popup-overlay" onClick={closePopup}>
-					<div className="popup-content" onClick={(e) => e.stopPropagation()}>
-						<button className="close-btn" onClick={closePopup}>
-							×
-						</button>
-						{selectedCombatant.getCombatantCard()}
-					</div>
-				</div>
-			)}
-			{/* Combatants Table */}
-			<div className="table-responsive">
-				<table className="table table-striped table-bordered">
-					<thead>
-						<tr>
-							<th>Initiative</th>
-							<th>Name</th>
-							<th>HP</th>
-							<th>AC</th>
-							<th>Actions</th>
-						</tr>
-					</thead>
-					<tbody>
-						{combatants.length > 0 ? (
-							combatants.map((c, index) => (
-								<tr key={c.encounter_id} className={index === currentCombatantIndex ? "table-danger" : ""}>
-									<td>
-										<input
-											type="text"
-											className="form-control"
-											value={c.encounter_initiative}
-											onChange={(e) => updateCombatantValue(c.encounter_id, "encounter_initiative", e.target.value)}
-										/>
-									</td>
-									<td>
-										<input
-											type="text"
-											className="form-control"
-											value={c.encounter_name}
-											onChange={(e) => updateCombatantValue(c.encounter_id, "encounter_name", e.target.value)}
-										/>
-									</td>
-									<td>
-										<input
-											type="text"
-											className="form-control"
-											value={c.encounter_hit_points}
-											onChange={(e) => updateCombatantValue(c.encounter_id, "encounter_hit_points", e.target.value)}
-										/>
-									</td>
-									<td>
-										<input
-											type="text"
-											className="form-control"
-											value={c.encounter_armor_class}
-											onChange={(e) => updateCombatantValue(c.encounter_id, "encounter_armor_class", e.target.value)}
-										/>
-									</td>
-									<td>
-										<div className="d-flex">
-											<button className="btn btn-outline-danger btn-sm" onClick={() => removeCombatant(c.encounter_id)}>
-												Kill
-											</button>
-											<button className="btn btn-outline-warning btn-sm" onClick={() => showCombatantDetails(c.encounter_id)}>
-												Details
-											</button>
-										</div>
-									</td>
-								</tr>
-							))
-						) : (
-							<tr>
-								<td colSpan="5" className="text-center">
-									No combatants added
-								</td>
-							</tr>
-						)}
-					</tbody>
-				</table>
-			</div>
-
-			{/* Encounter Controls */}
-			<div className="bg-white py-2 border-top shadow-lg position-sticky bottom-0 w-100">
-				<div className="container d-flex justify-content-center gap-3">
-					<button className="btn btn-outline-success" onClick={startEncounter}>
-						Start Encounter
-					</button>
-					<button className="btn btn-outline-primary" onClick={nextCombatant}>
-						Next Combatant
-					</button>
-					<button className="btn btn-outline-danger" onClick={() => setCurrentCombatantIndex(-1)}>
-						Stop Encounter
-					</button>
-				</div>
-			</div>
-		</div>
-	);
+      {showPopup && selectedCombatant && <div className="popup-overlay" onClick={() => setShowPopup(false)}><div className="popup-content" onClick={(event) => event.stopPropagation()}><button className="close-btn" onClick={() => setShowPopup(false)}>×</button>{selectedCombatant.getCombatantCard()}</div></div>}
+    </main>
+  );
 };
 
 export default EncounterTable;

@@ -81,6 +81,14 @@ The Campaigns page loads the JSON file when the backend starts and saves changes
 
 If `backend/data/campaigns.json` is deleted, the application starts with the safe starter campaign. The next save creates the local campaign file again.
 
+## Encounter workspace
+
+The Encounter page is used to prepare and run the current fight. Search for a creature to add it to initiative, then edit initiative, hit points, armor class, and the encounter name directly in the turn order. Use the Details button to view the creature's full stat block.
+
+The current fight is automatically kept in the browser's session storage while the tab/session is open. This preserves the combatants, hit points, turn, round, and encounter status when navigating to another part of the application. It is not stored in `localStorage`, `campaigns.json`, or the backend. Closing the browser session removes this temporary progress.
+
+Use `Save` to download the encounter as `combatants.json`, and `Load` to restore it later. Loaded encounters retain their current combat values. Older encounter files without image data are matched to the D&D 5e API by monster index or name so their images can be restored when possible.
+
 ## Keeping campaign data private
 
 Before committing, check that these files are not staged:

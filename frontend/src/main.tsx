@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import "../node_modules/bootstrap/dist/css/bootstrap.css";
 import Navbar from "./components/navbar/Navbar";
-import EncounterTable from "./components/encounterTable/EncounterTable";
+import EncounterTable from "./components/encounterTable/EncounterTable.jsx";
 import Home from "./components/home/Home";
 import Campaigns from "./components/campaigns/Campaigns";
 
