@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { rollD20, rollDice } from "../../rollDice";
 import { Combatant } from "./Combatant";
 import "./CombatantPopup.css";
+import { createEncounterChannel, ENCOUNTER_SESSION_KEY } from "./encounterSync";
 
-const ENCOUNTER_SESSION_KEY = "dungeon-master-current-encounter";
 const DEFAULT_MAP_GRID = { columns: 12, rows: 8 };
 
 /* Removed generated default maps. User-provided maps are discovered from src/assets/maps. */
@@ -101,6 +101,7 @@ const EncounterTable = () => {
   const fileInputRef = useRef(null);
   const mapImageInputRef = useRef(null);
   const battleMapRef = useRef(null);
+  const playerWindowRef = useRef(null);
   const [draggingFreeCombatantId, setDraggingFreeCombatantId] = useState(null);
   const draggedCombatantId = useRef(null);
 
@@ -117,6 +118,25 @@ const EncounterTable = () => {
       round,
       encounterStarted
     }));
+    const state = { combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted };
+    const channel = createEncounterChannel();
+    channel?.postMessage({ type: "encounter-state", state });
+    channel?.close();
+    playerWindowRef.current?.postMessage({ type: "encounter-state", state }, window.location.origin);
+  }, [combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted]);
+
+  useEffect(() => {
+    const channel = createEncounterChannel();
+    if (!channel) return undefined;
+    channel.onmessage = (event) => {
+      if (event.data?.type === "request-encounter-state") channel.postMessage({ type: "encounter-state", state: { combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted } });
+    };
+    const handlePlayerRequest = (event) => {
+      if (event.origin !== window.location.origin || event.data?.type !== "request-encounter-state") return;
+      event.source?.postMessage({ type: "encounter-state", state: { combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted } }, event.origin);
+    };
+    window.addEventListener("message", handlePlayerRequest);
+    return () => { channel.close(); window.removeEventListener("message", handlePlayerRequest); };
   }, [combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted]);
 
   useEffect(() => {
@@ -254,8 +274,10 @@ const EncounterTable = () => {
     }
   };
 
+  const openPlayerView = () => { playerWindowRef.current = window.open(`${window.location.origin}/player`, "dungeon-master-player-view", "popup,width=1400,height=900"); };
+
   const saveEncounter = () => {
-    const blob = new Blob([JSON.stringify({ battleMapImage, combatants }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, combatants }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -353,6 +375,7 @@ const EncounterTable = () => {
           <p>Build the turn order, keep hit points visible, and run combat without losing the story flow.</p>
         </div>
         <div className="encounter-hero-actions">
+          <button className="secondary-action" onClick={openPlayerView}>Player View</button>
           <button className="secondary-action" onClick={saveEncounter} disabled={!combatants.length}>↓ Save</button>
           <button className="secondary-action" onClick={() => fileInputRef.current?.click()}>↑ Load</button>
           <input ref={fileInputRef} className="hidden-file-input" type="file" accept="application/json" onChange={loadEncounter} />

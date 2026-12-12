@@ -98,9 +98,13 @@ Default terrain maps are loaded automatically from `frontend/src/assets/maps`. T
 
 Use `Custom image` to place a local battle-map image behind the tokens without adding it to the repository. Horizontal, vertical, and square images are supported. The map keeps the image's aspect ratio; when the square grid is enabled, the complete image remains visible inside the square map area instead of being cropped. Token positions, grid settings, token size, and the map image are retained in the current session.
 
-Hovering over a token shows its name, AC, and HP, with a quick HP editor and a link to the full details popup. Tokens use the creature image when one is available and otherwise show a name abbreviation. Combatants at 0 HP are greyed out, and dead combatants are skipped during turn navigation.
+Hovering over a token shows its name, AC, and HP, with a quick HP editor and a link to the full details popup. Tokens use the creature image when one is available and otherwise show a name abbreviation. Combatants at 0 HP are greyed out, remain visible on both maps, and are skipped during turn navigation.
 
 Use `Save` to download the encounter as `combatants.json`, and `Load` to restore it later. Loaded encounters retain their combat values, map configuration, image, and token positions. Older encounter files without image data are matched to the D&D 5e API by monster index or name so their images can be restored when possible.
+
+### Player view
+
+Click `Player View` on the Encounter page to open a clean, read-only view of the complete battle map at `/player`. It is designed for a second monitor or TV and hides the initiative controls, monster details, and DM notes. The player window stays synchronized with the DM window through the browser's `BroadcastChannel` API and same-origin messaging, so token movement, turns, HP changes, and map changes appear automatically. Maps display without a color tint, and defeated tokens remain visible but are greyed out. Fog of war is not currently enabled; players see the same full map as the DM.
 
 ## Using the application
 
