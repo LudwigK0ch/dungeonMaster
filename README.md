@@ -1,44 +1,128 @@
-usage: git [-v | --version] [-h | --help] [-C <path>] [-c <name>=<value>]
-           [--exec-path[=<path>]] [--html-path] [--man-path] [--info-path]
-           [-p | --paginate | -P | --no-pager] [--no-replace-objects] [--bare]
-           [--git-dir=<path>] [--work-tree=<path>] [--namespace=<name>]
-           [--config-env=<name>=<envvar>] <command> [<args>]
+# Dungeon Master
 
-These are common Git commands used in various situations:
+Dungeon Master is a local web application for preparing and running tabletop RPG sessions. The Campaigns page lets you create campaigns, organize chapters, and edit session notes, dates, party size, and campaign details.
 
-start a working area (see also: git help tutorial)
-   clone     Clone a repository into a new directory
-   init      Create an empty Git repository or reinitialize an existing one
+## Requirements
 
-work on the current change (see also: git help everyday)
-   add       Add file contents to the index
-   mv        Move or rename a file, a directory, or a symlink
-   restore   Restore working tree files
-   rm        Remove files from the working tree and from the index
+- Java 21 or newer
+- Node.js and npm
 
-examine the history and state (see also: git help revisions)
-   bisect    Use binary search to find the commit that introduced a bug
-   diff      Show changes between commits, commit and working tree, etc
-   grep      Print lines matching a pattern
-   log       Show commit logs
-   show      Show various types of objects
-   status    Show the working tree status
+The backend is a Spring Boot application and the frontend is a React/Vite application.
 
-grow, mark and tweak your common history
-   branch    List, create, or delete branches
-   commit    Record changes to the repository
-   merge     Join two or more development histories together
-   rebase    Reapply commits on top of another base tip
-   reset     Reset current HEAD to the specified state
-   switch    Switch branches
-   tag       Create, list, delete or verify a tag object signed with GPG
+## First-time setup
 
-collaborate (see also: git help workflows)
-   fetch     Download objects and refs from another repository
-   pull      Fetch from and integrate with another repository or a local branch
-   push      Update remote refs along with associated objects
+From the repository root:
 
-'git help -a' and 'git help -g' list available subcommands and some
-concept guides. See 'git help <command>' or 'git help <concept>'
-to read about a specific subcommand or concept.
-See 'git help git' for an overview of the system.
+```powershell
+cd frontend
+npm install
+Copy-Item .env.example .env.local
+```
+
+The `.env.local` file is ignored by Git. It contains the local backend URL used by the frontend:
+
+```text
+VITE_CAMPAIGN_API_URL=http://localhost:8080/api/campaign-data
+```
+
+Do not commit `.env.local` if it contains machine-specific or private configuration.
+
+## Starting the application
+
+The easiest option on Windows is to double-click:
+
+```text
+start-dungeon-master.bat
+```
+
+The script opens two terminal windows, waits for the backend to become available, and then starts the frontend.
+
+The application is available at:
+
+- Frontend: http://localhost:5173
+- Backend: http://localhost:8080
+
+Keep both terminal windows open while using the application.
+
+### Starting services manually
+
+Backend:
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run
+```
+
+Frontend, in a second terminal:
+
+```powershell
+cd frontend
+npm run dev
+```
+
+## Campaign data
+
+Real campaign data is stored locally in:
+
+```text
+backend/data/campaigns.json
+```
+
+This directory is ignored by Git, so campaign names, chapters, and private session notes are not committed to GitHub. The backend exposes the file through:
+
+```text
+GET  /api/campaign-data    Load campaigns
+POST /api/campaign-data    Save campaigns
+```
+
+The Campaigns page loads the JSON file when the backend starts and saves changes back to it as you edit. New campaigns, renamed campaigns, chapter edits, deleted chapters, notes, session dates, and party size are all stored in this file.
+
+`frontend/src/data/campaignData.ts` contains only the TypeScript types and safe starter data used when no local campaign file exists. It should not contain real campaign notes or other private content.
+
+If `backend/data/campaigns.json` is deleted, the application starts with the safe starter campaign. The next save creates the local campaign file again.
+
+## Keeping campaign data private
+
+Before committing, check that these files are not staged:
+
+```powershell
+git status --ignored
+```
+
+The following local files are intentionally ignored:
+
+- `backend/data/campaigns.json`
+- `frontend/.env.local`
+
+The backend is bound to `127.0.0.1`, so the campaign endpoint is intended for local use only. Do not expose it publicly without adding authentication and request validation.
+
+## Troubleshooting
+
+### `ERR_CONNECTION_REFUSED`
+
+The backend is not running or is still starting. Start it with the batch file or `.\mvnw.cmd spring-boot:run` and wait for Spring Boot to finish starting.
+
+### `405 Method Not Allowed`
+
+Restart the backend after pulling changes. The current backend must contain both `GET` and `POST` mappings for `/api/campaign-data`.
+
+### Campaigns are missing
+
+Confirm that the backend is running and that `backend/data/campaigns.json` exists. If it does not exist, the app will use the safe starter data and recreate the file after the first save.
+
+## Useful commands
+
+Frontend checks:
+
+```powershell
+cd frontend
+npm run build
+npm run lint
+```
+
+Backend tests:
+
+```powershell
+cd backend
+.\mvnw.cmd test
+```
