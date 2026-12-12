@@ -2,9 +2,10 @@ import { Link } from "react-router-dom";
 
 const Navbar = () => {
 	return (
-		<nav className="navbar sticky-top navbar-expand-lg navbar-dark bg-dark">
+		<nav className="navbar sticky-top navbar-expand-lg navbar-dark app-navbar">
 			<Link className="navbar-brand" to="/">
-				DungeonMaster
+				<span className="brand-sigil" aria-hidden="true">✦</span>
+				<span>DungeonMaster</span>
 			</Link>
 			<button
 				className="navbar-toggler"

@@ -2,6 +2,8 @@
 
 Dungeon Master is a local web application for preparing and running tabletop RPG sessions. The Campaigns page lets you create campaigns, organize chapters, and edit session notes, dates, party size, and campaign details.
 
+The Home page provides an overview of the application and quick links to the two main workspaces. The application uses a modern fantasy visual style with parchment-inspired surfaces, arcane purple and gold accents, and responsive layouts for smaller screens.
+
 ## Requirements
 
 - Java 21 or newer
@@ -88,6 +90,16 @@ The Encounter page is used to prepare and run the current fight. Search for a cr
 The current fight is automatically kept in the browser's session storage while the tab/session is open. This preserves the combatants, hit points, turn, round, and encounter status when navigating to another part of the application. It is not stored in `localStorage`, `campaigns.json`, or the backend. Closing the browser session removes this temporary progress.
 
 Use `Save` to download the encounter as `combatants.json`, and `Load` to restore it later. Loaded encounters retain their current combat values. Older encounter files without image data are matched to the D&D 5e API by monster index or name so their images can be restored when possible.
+
+## Using the application
+
+From the navigation bar:
+
+- `Home` explains the application and links to the main workspaces.
+- `Campaigns` is the campaign journal. Create or select a campaign, add chapters, and maintain session notes and planning details.
+- `Encounter` is the initiative table. Add creatures from the D&D 5e monster library, track combat, and save or load encounter files.
+
+The application is designed to keep preparation and play separate but connected: campaign notes are persisted by the local backend, while the active encounter remains available during the current browser session.
 
 ## Keeping campaign data private
 
