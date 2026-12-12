@@ -5,6 +5,23 @@ import "./CombatantPopup.css";
 
 const ENCOUNTER_SESSION_KEY = "dungeon-master-current-encounter";
 const DEFAULT_MAP_GRID = { columns: 12, rows: 8 };
+
+/* Removed generated default maps. User-provided maps are discovered from src/assets/maps. */
+/* const DEFAULT_MAPS = {
+  forestTrail: { label: "Enchanted Forest", image: sceneSvg("#476448", `<path d="M0 660 C230 560 340 720 520 590 S850 470 1200 570 L1200 800 H0Z" fill="#8f7955" opacity=".85"/><path d="M0 660 C230 560 340 720 520 590 S850 470 1200 570" fill="none" stroke="#d5bd79" stroke-width="44" opacity=".8"/><g fill="#294d3a" stroke="#203a2d" stroke-width="8"><path d="M120 210 l55 -130 55 130 z M330 300 l65 -160 65 160 z M960 240 l60 -150 60 150 z M1080 500 l55 -135 55 135 z M180 520 l50 -130 50 130 z"/></g><g fill="#c6d47f" opacity=".55"><circle cx="160" cy="190" r="20"/><circle cx="390" cy="275" r="25"/><circle cx="1020" cy="215" r="22"/></g>`) },
+  castleCourtyard: { label: "Castle Courtyard", image: sceneSvg("#8b8580", `<path d="M0 0H1200V800H0Z" fill="#aaa39b"/><path d="M0 0H1200M0 160H1200M0 320H1200M0 480H1200M0 640H1200M0 0V800M200 0V800M400 0V800M600 0V800M800 0V800M1000 0V800" stroke="#77716d" stroke-width="6" opacity=".7"/><path d="M190 170H1010V630H190Z" fill="none" stroke="#4d4b4a" stroke-width="28"/><path d="M500 170V630M700 170V630" stroke="#4d4b4a" stroke-width="20"/><circle cx="600" cy="400" r="85" fill="#557d83" stroke="#d3c09a" stroke-width="14"/><path d="M560 400h80M600 360v80" stroke="#d3c09a" stroke-width="10"/>`) },
+  volcanicWastes: { label: "Volcanic Wastes", image: sceneSvg("#493536", `<path d="M0 0H1200V800H0Z" fill="#5b3833"/><path d="M80 0L260 190L180 390L420 540L330 800M520 0L430 180L650 330L570 570L820 800M1050 0L900 220L1010 430L850 610L940 800" fill="none" stroke="#e66a3d" stroke-width="24"/><path d="M80 0L260 190L180 390L420 540L330 800M520 0L430 180L650 330L570 570L820 800M1050 0L900 220L1010 430L850 610L940 800" fill="none" stroke="#ffc45b" stroke-width="7"/><circle cx="240" cy="240" r="75" fill="#30282e" stroke="#b6533c" stroke-width="18"/><circle cx="920" cy="470" r="110" fill="#30282e" stroke="#b6533c" stroke-width="18"/>`) },
+  hauntedSwamp: { label: "Haunted Swamp", image: sceneSvg("#445b51", `<path d="M0 0H1200V800H0Z" fill="#4d6657"/><path d="M0 230 C240 100 380 360 620 210 S950 110 1200 260 V470 C920 350 730 530 480 390 S180 490 0 400Z" fill="#385a62" stroke="#82a29a" stroke-width="9"/><g stroke="#b2bd72" stroke-width="9"><path d="M120 680l20-130m-20 130l-55-100m55 100l65-95M1010 730l20-170m-20 170l-60-130m60 130l70-120"/></g><g fill="#172f2b"><circle cx="230" cy="160" r="75"/><circle cx="1030" cy="170" r="80"/><circle cx="780" cy="690" r="65"/></g><g fill="#d5c36c"><circle cx="205" cy="145" r="7"/><circle cx="1000" cy="150" r="7"/><circle cx="755" cy="680" r="7"/></g>`) },
+  ruinedTemple: { label: "Ruined Temple", image: sceneSvg("#b39a70", `<path d="M0 0H1200V800H0Z" fill="#b9a477"/><path d="M80 130H1120V670H80Z" fill="none" stroke="#746550" stroke-width="28"/><path d="M200 130V670M400 130V670M600 130V670M800 130V670M1000 130V670M80 300H1120M80 500H1120" stroke="#8d7859" stroke-width="11"/><g fill="#655b4e" stroke="#493f37" stroke-width="8"><path d="M150 250l75-115 75 115v300h-150zM880 250l75-115 75 115v300H880z"/><path d="M510 570l90-160 90 160z"/></g><circle cx="600" cy="275" r="65" fill="#536d70" stroke="#d0bc7c" stroke-width="14"/>`) },
+  iceCavern: { label: "Ice Cavern", image: sceneSvg("#7898a8", `<path d="M0 0H1200V800H0Z" fill="#7295a7"/><path d="M0 150L120 330L210 100L350 290L470 40L600 260L740 60L880 300L1030 80L1200 250V0H0Z" fill="#c8e0e4" opacity=".8"/><path d="M0 800L170 620L300 770L460 570L620 760L760 590L930 770L1080 610L1200 760V800Z" fill="#b4d2da"/><path d="M0 420 C250 350 330 520 570 430 S930 340 1200 450" fill="none" stroke="#dff5f2" stroke-width="34" opacity=".8"/><g fill="#e8ffff" opacity=".7"><path d="M160 480l40-120 40 120zM780 300l45-140 45 140zM1020 610l35-100 35 100z"/></g>`) }
+}; */
+
+const mapAssets = import.meta.glob("../../assets/maps/*.{png,jpg,jpeg,webp}", { eager: true, query: "?url", import: "default" });
+const DEFAULT_MAPS = Object.fromEntries(Object.entries(mapAssets).map(([path, image]) => {
+  const filename = path.split("/").pop().replace(/\.[^.]+$/, "");
+  const label = filename.replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return [filename, { label, image }];
+}));
 const isLivingCombatant = (combatant) => Number(combatant.encounter_hit_points) > 0;
 
 const findLivingCombatantIndex = (combatants, startIndex, direction = 1) => {
@@ -32,6 +49,11 @@ const normalizeCombatantPosition = (combatant, fallbackIndex = 0, grid = DEFAULT
   return combatant;
 };
 
+const squareGrid = (grid) => {
+  const size = Math.max(4, Math.min(30, Number(grid?.columns) || Number(grid?.rows) || DEFAULT_MAP_GRID.columns));
+  return { columns: size, rows: size };
+};
+
 const readEncounterSession = () => {
   try {
     const savedEncounter = sessionStorage.getItem(ENCOUNTER_SESSION_KEY);
@@ -44,9 +66,10 @@ const readEncounterSession = () => {
       combatants: parsedEncounter.combatants.map((combatant, index) => normalizeCombatantPosition(Object.assign(new Combatant(), combatant), index, parsedEncounter.battleMapGrid || DEFAULT_MAP_GRID)),
       battleMapImage: typeof parsedEncounter.battleMapImage === "string" ? parsedEncounter.battleMapImage : "",
       battleMapDimensions: parsedEncounter.battleMapDimensions?.width > 0 && parsedEncounter.battleMapDimensions?.height > 0 ? parsedEncounter.battleMapDimensions : null,
-      battleMapGrid: parsedEncounter.battleMapGrid?.columns > 0 && parsedEncounter.battleMapGrid?.rows > 0 ? parsedEncounter.battleMapGrid : DEFAULT_MAP_GRID,
+      battleMapGrid: squareGrid(parsedEncounter.battleMapGrid),
       battleMapGridEnabled: parsedEncounter.battleMapGridEnabled !== false,
       battleMapTokenSize: parsedEncounter.battleMapTokenSize > 0 ? parsedEncounter.battleMapTokenSize : 48,
+      battleMapPreset: DEFAULT_MAPS[parsedEncounter.battleMapPreset] ? parsedEncounter.battleMapPreset : (parsedEncounter.battleMapImage ? "custom" : "none"),
       currentCombatantIndex: Number.isInteger(parsedEncounter.currentCombatantIndex) ? parsedEncounter.currentCombatantIndex : -1,
       round: Number.isInteger(parsedEncounter.round) ? parsedEncounter.round : 0,
       encounterStarted: parsedEncounter.encounterStarted === true
@@ -65,6 +88,7 @@ const EncounterTable = () => {
   const [battleMapGrid, setBattleMapGrid] = useState(() => initialEncounter?.battleMapGrid ?? DEFAULT_MAP_GRID);
   const [battleMapGridEnabled, setBattleMapGridEnabled] = useState(() => initialEncounter?.battleMapGridEnabled ?? true);
   const [battleMapTokenSize, setBattleMapTokenSize] = useState(() => initialEncounter?.battleMapTokenSize ?? 48);
+  const [battleMapPreset, setBattleMapPreset] = useState(() => initialEncounter?.battleMapPreset ?? (initialEncounter?.battleMapImage ? "custom" : "none"));
   const [userInput, setUserInput] = useState("");
   const [allMonsters, setAllMonsters] = useState([]);
   const [currentCombatantIndex, setCurrentCombatantIndex] = useState(() => initialEncounter?.currentCombatantIndex ?? -1);
@@ -88,11 +112,12 @@ const EncounterTable = () => {
       battleMapGrid,
       battleMapGridEnabled,
       battleMapTokenSize,
+      battleMapPreset,
       currentCombatantIndex,
       round,
       encounterStarted
     }));
-  }, [combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, currentCombatantIndex, round, encounterStarted]);
+  }, [combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted]);
 
   useEffect(() => {
     if (!battleMapImage || battleMapDimensions) return;
@@ -203,9 +228,9 @@ const EncounterTable = () => {
     draggedCombatantId.current = null;
   };
 
-  const updateMapGrid = (dimension, value) => {
+  const updateMapGrid = (value) => {
     const nextValue = Math.max(4, Math.min(30, Number(value) || 4));
-    const nextGrid = { ...battleMapGrid, [dimension]: nextValue };
+    const nextGrid = { columns: nextValue, rows: nextValue };
     setBattleMapGrid(nextGrid);
     setCombatants((current) => current.map((combatant, index) => normalizeCombatantPosition(Object.assign(new Combatant(), combatant), index, nextGrid)));
   };
@@ -249,11 +274,25 @@ const EncounterTable = () => {
       image.onload = () => {
         setBattleMapImage(reader.result);
         setBattleMapDimensions({ width: image.naturalWidth, height: image.naturalHeight });
+        setBattleMapPreset("custom");
       };
       image.src = reader.result;
     };
     reader.readAsDataURL(file);
     event.target.value = "";
+  };
+
+  const selectDefaultMap = (mapKey) => {
+    const selectedMap = DEFAULT_MAPS[mapKey];
+    if (!selectedMap) {
+      setBattleMapImage("");
+      setBattleMapDimensions(null);
+      setBattleMapPreset("none");
+      return;
+    }
+    setBattleMapImage(selectedMap.image);
+    setBattleMapDimensions({ width: 1200, height: 800 });
+    setBattleMapPreset(mapKey);
   };
 
   const loadEncounter = (event) => {
@@ -278,13 +317,14 @@ const EncounterTable = () => {
 
           return combatant;
         }));
-        const loadedGrid = Array.isArray(parsedEncounter) ? DEFAULT_MAP_GRID : (parsedEncounter.battleMapGrid || DEFAULT_MAP_GRID);
+        const loadedGrid = Array.isArray(parsedEncounter) ? DEFAULT_MAP_GRID : squareGrid(parsedEncounter.battleMapGrid);
         setCombatants(restoredCombatants.map((combatant, index) => normalizeCombatantPosition(combatant, index, loadedGrid)));
         setBattleMapImage(Array.isArray(parsedEncounter) ? "" : (parsedEncounter.battleMapImage || ""));
         setBattleMapDimensions(Array.isArray(parsedEncounter) ? null : (parsedEncounter.battleMapDimensions || null));
         setBattleMapGrid(loadedGrid);
         setBattleMapGridEnabled(Array.isArray(parsedEncounter) ? true : parsedEncounter.battleMapGridEnabled !== false);
         setBattleMapTokenSize(Array.isArray(parsedEncounter) ? 48 : (parsedEncounter.battleMapTokenSize || 48));
+        setBattleMapPreset(Array.isArray(parsedEncounter) ? "custom" : (DEFAULT_MAPS[parsedEncounter.battleMapPreset] ? parsedEncounter.battleMapPreset : (parsedEncounter.battleMapImage ? "custom" : "none")));
         setCurrentCombatantIndex(-1);
         setEncounterStarted(false);
         setRound(0);
@@ -357,9 +397,9 @@ const EncounterTable = () => {
       <section className="battle-map-panel">
         <div className="panel-heading">
           <div><span className="eyebrow">Tactical view</span><h2>Battle map</h2></div>
-          <div className="map-actions"><span className="map-help">{battleMapGridEnabled ? "Tokens snap to map squares" : "Tokens move freely across the map"}</span><label className="map-toggle"><input type="checkbox" checked={battleMapGridEnabled} onChange={(event) => toggleBattleMapGrid(event.target.checked)} /><span>{battleMapGridEnabled ? "Snap to grid" : "Free placement"}</span></label>{!battleMapGridEnabled && <label className="map-token-size-control">Token size <input type="range" min="24" max="96" step="2" value={battleMapTokenSize} onChange={(event) => setBattleMapTokenSize(Number(event.target.value))} /><output>{battleMapTokenSize}px</output></label>}{battleMapGridEnabled && <><label className="map-size-control">Columns <input type="number" min="4" max="30" value={battleMapGrid.columns} onChange={(event) => updateMapGrid("columns", event.target.value)} /></label><label className="map-size-control">Rows <input type="number" min="4" max="30" value={battleMapGrid.rows} onChange={(event) => updateMapGrid("rows", event.target.value)} /></label></>}<button className="text-action" onClick={() => mapImageInputRef.current?.click()}>{battleMapImage ? "Replace map image" : "Add map image"}</button>{battleMapImage && <button className="text-action danger-action" onClick={() => { setBattleMapImage(""); setBattleMapDimensions(null); }}>Remove image</button>}<input ref={mapImageInputRef} className="hidden-file-input" type="file" accept="image/*" onChange={handleBattleMapImage} /></div>
+          <div className="map-actions"><span className="map-help">{battleMapGridEnabled ? "Square cells with adjustable detail" : "Tokens move freely across the map"}</span><label className="map-select-control">Terrain <select value={battleMapPreset} onChange={(event) => event.target.value === "custom" ? mapImageInputRef.current?.click() : selectDefaultMap(event.target.value)}><option value="none">No map</option>{Object.entries(DEFAULT_MAPS).map(([key, map]) => <option key={key} value={key}>{map.label}</option>)}<option value="custom">Custom image</option></select></label><label className="map-toggle"><input type="checkbox" checked={battleMapGridEnabled} onChange={(event) => toggleBattleMapGrid(event.target.checked)} /><span>{battleMapGridEnabled ? "Snap to grid" : "Free placement"}</span></label>{!battleMapGridEnabled && <label className="map-token-size-control">Token size <input type="range" min="24" max="96" step="2" value={battleMapTokenSize} onChange={(event) => setBattleMapTokenSize(Number(event.target.value))} /><output>{battleMapTokenSize}px</output></label>}{battleMapGridEnabled && <label className="map-size-control">Grid detail <input type="number" min="4" max="30" value={battleMapGrid.columns} onChange={(event) => updateMapGrid(event.target.value)} /><output>{battleMapGrid.columns} × {battleMapGrid.rows}</output></label>}{battleMapPreset !== "none" && <button className="text-action" onClick={() => mapImageInputRef.current?.click()}>{battleMapImage ? "Replace map image" : "Add map image"}</button>}{battleMapImage && <button className="text-action danger-action" onClick={() => { setBattleMapImage(""); setBattleMapDimensions(null); setBattleMapPreset("none"); }}>Remove image</button>}<input ref={mapImageInputRef} className="hidden-file-input" type="file" accept="image/*" onChange={handleBattleMapImage} /></div>
         </div>
-        <div ref={battleMapRef} className={`battle-map ${battleMapImage ? "has-map-image" : ""} ${battleMapGridEnabled ? "" : "no-map-grid"}`} style={{ gridTemplateColumns: `repeat(${battleMapGrid.columns}, 1fr)`, aspectRatio: battleMapDimensions ? `${battleMapDimensions.width} / ${battleMapDimensions.height}` : "3 / 2", ...(battleMapImage ? { backgroundImage: `linear-gradient(#211c2b22, #211c2b22), url("${battleMapImage}")` } : {}) }} onDragOver={(event) => event.preventDefault()} onPointerMove={moveCombatantFreely} onPointerUp={() => setDraggingFreeCombatantId(null)}>
+        <div ref={battleMapRef} className={`battle-map ${battleMapImage ? "has-map-image" : ""} ${battleMapGridEnabled ? "" : "no-map-grid"}`} style={{ gridTemplateColumns: `repeat(${battleMapGrid.columns}, 1fr)`, aspectRatio: battleMapGridEnabled ? "1 / 1" : (battleMapDimensions ? `${battleMapDimensions.width} / ${battleMapDimensions.height}` : "3 / 2"), ...(battleMapImage ? { backgroundImage: `linear-gradient(#211c2b22, #211c2b22), url("${battleMapImage}")`, backgroundSize: battleMapGridEnabled || battleMapPreset === "custom" ? "contain" : "cover", backgroundRepeat: "no-repeat", backgroundColor: "#d8d0c4" } : {}) }} onDragOver={(event) => event.preventDefault()} onPointerMove={moveCombatantFreely} onPointerUp={() => setDraggingFreeCombatantId(null)}>
           {Array.from({ length: battleMapGrid.columns * battleMapGrid.rows }, (_, cellIndex) => {
             const x = cellIndex % battleMapGrid.columns;
             const y = Math.floor(cellIndex / battleMapGrid.columns);
