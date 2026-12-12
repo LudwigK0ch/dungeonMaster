@@ -70,6 +70,9 @@ const readEncounterSession = () => {
       battleMapGridEnabled: parsedEncounter.battleMapGridEnabled !== false,
       battleMapTokenSize: parsedEncounter.battleMapTokenSize > 0 ? parsedEncounter.battleMapTokenSize : 48,
       battleMapPreset: DEFAULT_MAPS[parsedEncounter.battleMapPreset] ? parsedEncounter.battleMapPreset : (parsedEncounter.battleMapImage ? "custom" : "none"),
+      fogOfWarEnabled: parsedEncounter.fogOfWarEnabled === true,
+      revealedFogAreas: Array.isArray(parsedEncounter.revealedFogAreas) ? parsedEncounter.revealedFogAreas : [],
+      fogRevealedAll: parsedEncounter.fogRevealedAll === true,
       currentCombatantIndex: Number.isInteger(parsedEncounter.currentCombatantIndex) ? parsedEncounter.currentCombatantIndex : -1,
       round: Number.isInteger(parsedEncounter.round) ? parsedEncounter.round : 0,
       encounterStarted: parsedEncounter.encounterStarted === true
@@ -89,6 +92,12 @@ const EncounterTable = () => {
   const [battleMapGridEnabled, setBattleMapGridEnabled] = useState(() => initialEncounter?.battleMapGridEnabled ?? true);
   const [battleMapTokenSize, setBattleMapTokenSize] = useState(() => initialEncounter?.battleMapTokenSize ?? 48);
   const [battleMapPreset, setBattleMapPreset] = useState(() => initialEncounter?.battleMapPreset ?? (initialEncounter?.battleMapImage ? "custom" : "none"));
+  const [fogOfWarEnabled, setFogOfWarEnabled] = useState(() => initialEncounter?.fogOfWarEnabled ?? false);
+  const [revealedFogAreas, setRevealedFogAreas] = useState(() => initialEncounter?.revealedFogAreas ?? []);
+  const [fogRevealedAll, setFogRevealedAll] = useState(() => initialEncounter?.fogRevealedAll ?? false);
+  const [fogEraserEnabled, setFogEraserEnabled] = useState(false);
+  const [fogBrushDiameter, setFogBrushDiameter] = useState(3);
+  const [fogBrushPosition, setFogBrushPosition] = useState(null);
   const [userInput, setUserInput] = useState("");
   const [allMonsters, setAllMonsters] = useState([]);
   const [currentCombatantIndex, setCurrentCombatantIndex] = useState(() => initialEncounter?.currentCombatantIndex ?? -1);
@@ -114,30 +123,33 @@ const EncounterTable = () => {
       battleMapGridEnabled,
       battleMapTokenSize,
       battleMapPreset,
+      fogOfWarEnabled,
+      revealedFogAreas,
+      fogRevealedAll,
       currentCombatantIndex,
       round,
       encounterStarted
     }));
-    const state = { combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted };
+    const state = { combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, fogOfWarEnabled, revealedFogAreas, fogRevealedAll, currentCombatantIndex, round, encounterStarted };
     const channel = createEncounterChannel();
     channel?.postMessage({ type: "encounter-state", state });
     channel?.close();
     playerWindowRef.current?.postMessage({ type: "encounter-state", state }, window.location.origin);
-  }, [combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted]);
+  }, [combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, fogOfWarEnabled, revealedFogAreas, fogRevealedAll, currentCombatantIndex, round, encounterStarted]);
 
   useEffect(() => {
     const channel = createEncounterChannel();
     if (!channel) return undefined;
     channel.onmessage = (event) => {
-      if (event.data?.type === "request-encounter-state") channel.postMessage({ type: "encounter-state", state: { combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted } });
+      if (event.data?.type === "request-encounter-state") channel.postMessage({ type: "encounter-state", state: { combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, fogOfWarEnabled, revealedFogAreas, fogRevealedAll, currentCombatantIndex, round, encounterStarted } });
     };
     const handlePlayerRequest = (event) => {
       if (event.origin !== window.location.origin || event.data?.type !== "request-encounter-state") return;
-      event.source?.postMessage({ type: "encounter-state", state: { combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted } }, event.origin);
+      event.source?.postMessage({ type: "encounter-state", state: { combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, fogOfWarEnabled, revealedFogAreas, fogRevealedAll, currentCombatantIndex, round, encounterStarted } }, event.origin);
     };
     window.addEventListener("message", handlePlayerRequest);
     return () => { channel.close(); window.removeEventListener("message", handlePlayerRequest); };
-  }, [combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, currentCombatantIndex, round, encounterStarted]);
+  }, [combatants, battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, fogOfWarEnabled, revealedFogAreas, fogRevealedAll, currentCombatantIndex, round, encounterStarted]);
 
   useEffect(() => {
     if (!battleMapImage || battleMapDimensions) return;
@@ -274,10 +286,32 @@ const EncounterTable = () => {
     }
   };
 
+  const revealMapAt = (x, y) => {
+    setFogRevealedAll(false);
+    setRevealedFogAreas((current) => [...current, { x, y, radius: Number(fogBrushDiameter) / 200 }]);
+  };
+
+  const updateFogBrush = (event, reveal = false) => {
+    if (!battleMapRef.current) return;
+    const bounds = battleMapRef.current.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
+    setFogBrushPosition({ x, y });
+    if (reveal) revealMapAt(x, y);
+  };
+
+  const handleMapPointerMove = (event) => {
+    moveCombatantFreely(event);
+    if (fogEraserEnabled) updateFogBrush(event, event.buttons === 1);
+  };
+
+  const revealAllMap = () => { setFogRevealedAll(true); setRevealedFogAreas([]); };
+  const hideAllMap = () => { setFogRevealedAll(false); setRevealedFogAreas([]); };
+
   const openPlayerView = () => { playerWindowRef.current = window.open(`${window.location.origin}/player`, "dungeon-master-player-view", "popup,width=1400,height=900"); };
 
   const saveEncounter = () => {
-    const blob = new Blob([JSON.stringify({ battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, combatants }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ battleMapImage, battleMapDimensions, battleMapGrid, battleMapGridEnabled, battleMapTokenSize, battleMapPreset, fogOfWarEnabled, revealedFogAreas, fogRevealedAll, combatants }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -347,6 +381,9 @@ const EncounterTable = () => {
         setBattleMapGridEnabled(Array.isArray(parsedEncounter) ? true : parsedEncounter.battleMapGridEnabled !== false);
         setBattleMapTokenSize(Array.isArray(parsedEncounter) ? 48 : (parsedEncounter.battleMapTokenSize || 48));
         setBattleMapPreset(Array.isArray(parsedEncounter) ? "custom" : (DEFAULT_MAPS[parsedEncounter.battleMapPreset] ? parsedEncounter.battleMapPreset : (parsedEncounter.battleMapImage ? "custom" : "none")));
+        setFogOfWarEnabled(Array.isArray(parsedEncounter) ? false : parsedEncounter.fogOfWarEnabled === true);
+        setRevealedFogAreas(Array.isArray(parsedEncounter) ? [] : (Array.isArray(parsedEncounter.revealedFogAreas) ? parsedEncounter.revealedFogAreas : []));
+        setFogRevealedAll(Array.isArray(parsedEncounter) ? false : parsedEncounter.fogRevealedAll === true);
         setCurrentCombatantIndex(-1);
         setEncounterStarted(false);
         setRound(0);
@@ -421,8 +458,10 @@ const EncounterTable = () => {
         <div className="panel-heading">
           <div><span className="eyebrow">Tactical view</span><h2>Battle map</h2></div>
           <div className="map-actions"><span className="map-help">{battleMapGridEnabled ? "Square cells with adjustable detail" : "Tokens move freely across the map"}</span><label className="map-select-control">Terrain <select value={battleMapPreset} onChange={(event) => event.target.value === "custom" ? mapImageInputRef.current?.click() : selectDefaultMap(event.target.value)}><option value="none">No map</option>{Object.entries(DEFAULT_MAPS).map(([key, map]) => <option key={key} value={key}>{map.label}</option>)}<option value="custom">Custom image</option></select></label><label className="map-toggle"><input type="checkbox" checked={battleMapGridEnabled} onChange={(event) => toggleBattleMapGrid(event.target.checked)} /><span>{battleMapGridEnabled ? "Snap to grid" : "Free placement"}</span></label>{!battleMapGridEnabled && <label className="map-token-size-control">Token size <input type="range" min="24" max="96" step="2" value={battleMapTokenSize} onChange={(event) => setBattleMapTokenSize(Number(event.target.value))} /><output>{battleMapTokenSize}px</output></label>}{battleMapGridEnabled && <label className="map-size-control">Grid detail <input type="number" min="4" max="30" value={battleMapGrid.columns} onChange={(event) => updateMapGrid(event.target.value)} /><output>{battleMapGrid.columns} × {battleMapGrid.rows}</output></label>}{battleMapPreset !== "none" && <button className="text-action" onClick={() => mapImageInputRef.current?.click()}>{battleMapImage ? "Replace map image" : "Add map image"}</button>}{battleMapImage && <button className="text-action danger-action" onClick={() => { setBattleMapImage(""); setBattleMapDimensions(null); setBattleMapPreset("none"); }}>Remove image</button>}<input ref={mapImageInputRef} className="hidden-file-input" type="file" accept="image/*" onChange={handleBattleMapImage} /></div>
+          <div className="fog-controls"><label className="map-toggle"><input type="checkbox" checked={fogOfWarEnabled} onChange={(event) => { setFogOfWarEnabled(event.target.checked); if (!event.target.checked) setFogEraserEnabled(false); }} /><span>Fog of war for players</span></label>{fogOfWarEnabled && <><button className={`text-action ${fogEraserEnabled ? "fog-edit-active" : ""}`} onClick={() => setFogEraserEnabled((current) => !current)}>{fogEraserEnabled ? "Stop revealing" : "Reveal areas"}</button><label className="fog-brush-control">Brush diameter <input type="number" min="2" max="60" value={fogBrushDiameter} onChange={(event) => setFogBrushDiameter(Math.max(2, Math.min(60, Number(event.target.value) || 2)))} /><span>% of map</span></label><button className="text-action" onClick={revealAllMap}>Reveal all</button><button className="text-action danger-action" onClick={hideAllMap}>Hide all</button></>}</div>
         </div>
-        <div ref={battleMapRef} className={`battle-map ${battleMapImage ? "has-map-image" : ""} ${battleMapGridEnabled ? "" : "no-map-grid"}`} style={{ gridTemplateColumns: `repeat(${battleMapGrid.columns}, 1fr)`, aspectRatio: battleMapGridEnabled ? "1 / 1" : (battleMapDimensions ? `${battleMapDimensions.width} / ${battleMapDimensions.height}` : "3 / 2"), ...(battleMapImage ? { backgroundImage: `linear-gradient(#211c2b22, #211c2b22), url("${battleMapImage}")`, backgroundSize: battleMapGridEnabled || battleMapPreset === "custom" ? "contain" : "cover", backgroundRepeat: "no-repeat", backgroundColor: "#d8d0c4" } : {}) }} onDragOver={(event) => event.preventDefault()} onPointerMove={moveCombatantFreely} onPointerUp={() => setDraggingFreeCombatantId(null)}>
+        <div ref={battleMapRef} className={`battle-map ${battleMapImage ? "has-map-image" : ""} ${battleMapGridEnabled ? "" : "no-map-grid"} ${fogEraserEnabled ? "fog-eraser-active" : ""}`} style={{ gridTemplateColumns: `repeat(${battleMapGrid.columns}, 1fr)`, aspectRatio: battleMapGridEnabled ? "1 / 1" : (battleMapDimensions ? `${battleMapDimensions.width} / ${battleMapDimensions.height}` : "3 / 2"), ...(battleMapImage ? { backgroundImage: `linear-gradient(#211c2b22, #211c2b22), url("${battleMapImage}")`, backgroundSize: battleMapGridEnabled || battleMapPreset === "custom" ? "contain" : "cover", backgroundRepeat: "no-repeat", backgroundColor: "#d8d0c4" } : {}) }} onDragOver={(event) => event.preventDefault()} onPointerDown={(event) => fogEraserEnabled && updateFogBrush(event, true)} onPointerMove={handleMapPointerMove} onPointerLeave={() => setFogBrushPosition(null)} onPointerUp={() => setDraggingFreeCombatantId(null)}>
+          {fogEraserEnabled && fogBrushPosition && <div className="fog-brush-preview" style={{ left: `${fogBrushPosition.x * 100}%`, top: `${fogBrushPosition.y * 100}%`, width: `${fogBrushDiameter}%` }} />}
           {Array.from({ length: battleMapGrid.columns * battleMapGrid.rows }, (_, cellIndex) => {
             const x = cellIndex % battleMapGrid.columns;
             const y = Math.floor(cellIndex / battleMapGrid.columns);

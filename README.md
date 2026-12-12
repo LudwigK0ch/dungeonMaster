@@ -104,7 +104,9 @@ Use `Save` to download the encounter as `combatants.json`, and `Load` to restore
 
 ### Player view
 
-Click `Player View` on the Encounter page to open a clean, read-only view of the complete battle map at `/player`. It is designed for a second monitor or TV and hides the initiative controls, monster details, and DM notes. The player window stays synchronized with the DM window through the browser's `BroadcastChannel` API and same-origin messaging, so token movement, turns, HP changes, and map changes appear automatically. Maps display without a color tint, and defeated tokens remain visible but are greyed out. Fog of war is not currently enabled; players see the same full map as the DM.
+Click `Player View` on the Encounter page to open a clean, read-only view of the battle map at `/player`. It is designed for a second monitor or TV and hides the initiative controls, monster details, and DM notes. The player window stays synchronized with the DM window through the browser's `BroadcastChannel` API and same-origin messaging, so token movement, turns, HP changes, and map changes appear automatically. Maps display without a color tint, and defeated tokens remain visible but are greyed out.
+
+Fog of war is optional and affects only the Player View; the DM always sees the complete map. Enable it from the battle-map controls, then use `Reveal all`, `Hide all`, or `Reveal areas`. While active, the button changes to `Stop revealing`. Reveal mode acts like an eraser: drag across the map to reveal circular areas, independent of the grid. Adjust the brush diameter as a percentage of the map. This also works when free placement is active. Unrevealed areas are fully opaque, hiding both the map and tokens. Fog settings are retained in the active encounter and downloaded encounter files.
 
 ## Using the application
 
