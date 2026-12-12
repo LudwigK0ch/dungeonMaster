@@ -21,7 +21,14 @@ const Campaigns = () => {
         if (!response.ok) throw new Error("Campaign data could not be loaded");
         return response.json() as Promise<Campaign[]>;
       })
-      .then((savedCampaigns) => setCampaigns(savedCampaigns.length > 0 ? savedCampaigns : campaignData))
+      .then((savedCampaigns) => {
+        const loadedCampaigns = savedCampaigns.length > 0 ? savedCampaigns : campaignData;
+        setCampaigns(loadedCampaigns);
+        if (loadedCampaigns.length > 0) {
+          setActiveCampaignId(loadedCampaigns[0].id);
+          setActiveChapterId(loadedCampaigns[0].chapters[0]?.id ?? 0);
+        }
+      })
       .catch(() => {
         // The committed seed data is used if the local backend is unavailable.
       })
@@ -39,7 +46,7 @@ const Campaigns = () => {
     });
   }, [campaigns, campaignsLoaded]);
 
-  const updateActiveCampaign = (changes: Partial<Campaign>) => setCampaigns((current) => current.map((campaign) => campaign.id === activeCampaignId ? { ...campaign, ...changes } : campaign));
+  const updateActiveCampaign = (changes: Partial<Campaign>) => setCampaigns((current) => current.map((campaign) => campaign.id === activeCampaign?.id ? { ...campaign, ...changes } : campaign));
   const updateActiveChapter = (changes: Partial<Chapter>) => updateActiveCampaign({ chapters: chapters.map((chapter) => chapter.id === activeChapterId ? { ...chapter, ...changes } : chapter) });
   const addChapter = () => {
     const nextChapter = { id: Date.now(), title: `Chapter ${chapters.length + 1}`, description: "Add a short description for this part of your campaign.", status: "Planned" as const, notes: "" };
